@@ -404,6 +404,8 @@ URL 입력 시 사이트 구조 자동 감지. 등록 전 미리보기.
 
 게시판 등록 확정.
 
+**등록 직후 1회 수집 (v0.3.1):** 서버는 첫 수집을 **최대 4초**(`app.crawl.request-wait`) 기다린다. 그 안에 끝나면 응답의 `status`·`lastCollectedAt` 이 수집 결과를 담고, 넘으면 `lastCollectedAt: null` 로 먼저 응답한 뒤 수집은 뒤에서 끝낸다 — 앱은 `GET /boards`·공고 목록으로 확인한다. 같은 도메인에 1초 간격을 두므로 게시글 10건 이상이면 수집이 10초를 넘는데, 그대로 기다리면 앱의 읽기 제한(10초)에 걸려 등록이 실패로 보였다. `POST /boards/{id}/retry` 도 같다.
+
 요청:
 ```json
 {
@@ -796,6 +798,7 @@ AI 추천 — 톱 픽 + 강점 기반 + 취약점 보완 카테고리별 최대 
 
 ## 10. 변경 이력
 
+- v0.3.1 (2026-12-10) — **§5 게시판 등록·재시도의 첫 수집을 최대 4초만 기다린다.** 넘으면 `lastCollectedAt: null` 로 먼저 응답하고 수집은 뒤에서 끝낸다. 같은 게시판을 주기 수집과 겹쳐 수집하지 않는다. 운영 서버에서 게시글 8건 게시판 등록이 10.0초 걸려 앱 읽기 제한(10초)을 넘긴 것을 보고 고쳤다. FE 는 `lastCollectedAt` 이 이미 nullable 이라 코드 변경이 없다.
 - v0.3 (2026-11-16) — **FE 실계약 정렬.** 경로 접두사 `/api/v1`, 로그인 `isNewUser`·`expiresIn`, 재발급 `expiresIn`·`jti`, 로그아웃 `{refreshToken}`, 구글 ID 토큰 검증, 목록 감싸기(`applications`·`boards`), 공고 상세 필드·`similar` 카드 모양, 항목 `maxChars` 양수, 바깥 어휘(`growth`, 게시판 `active|paused|failed`). FE 의 `ApiWireContractSmokeTest` 와 대조할 서버 쪽 스모크는 `ContractSmokeIT`.
 - v0.3 (2026-11-16) — **FE 요청 이슈 반영.** #56 검색어·마감일 파라미터, #57 `POST /applications` 공고당 멱등(200/201), #58 요청 `items`, #59 항목 status 값 집합·`item_failed{itemId, code}`·`complete{status}`·SSE 4분, #60 과거 지원서 `fileName`·`format`·라벨 수정, #61 `DELETE /users/me`, #63 `perBoard` 병합, #55 현행 유지 결정, #62 주간 리포트 확인. 저장본 재편집 시 `ready`, 버전 `/restore` 별칭, 재생성 응답 7초 상한.
 - v0.3 (2026-11-16) — **AI 서버 연동.** `AI_BASE_URL` 로 CareerCompass-AI 를 부른다(비면 휴리스틱, 기동 로그에 표시, #64). 분야 축 임베딩(AI 계약 §5), 학사공지 제외(#65). BE→AI 호출은 HTTP/1.1 고정(이전엔 h2c 업그레이드로 본문이 사라져 모든 호출이 실패했다).
