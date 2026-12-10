@@ -27,6 +27,8 @@ docker compose up --build
 DB만 띄우고 앱은 IDE에서 돌리려면 `docker compose up db` 후 `local` 프로파일로 실행한다.
 빌드·테스트는 `./gradlew build`(단위) / `./gradlew integrationTest`(Testcontainers, Docker 필요).
 
+운영 서버 한 대에 DB·AI·BE·HTTPS 를 올리는 배포 키트는 [`deploy/`](deploy/README.md)에 있다(#7).
+
 ### AI 서버와 같이 띄우기
 
 두 compose 가 같은 Docker 네트워크(`careercompass`)를 쓴다. AI 저장소에서 먼저 띄우고, 이 저장소를 `AI_BASE_URL` 과 함께 띄운다.
