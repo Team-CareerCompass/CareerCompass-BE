@@ -1,0 +1,89 @@
+# CareerCompass 운영 배포 — 서버 한 대에 DB·AI·BE 와 자동 HTTPS(Caddy)를 올린다 (#7).
+#
+# 서버 폴더 구성 (setup.sh 가 만든다):
+#   /srv/careercompass/CareerCompass-BE   ← 이 저장소. 이 파일은 deploy/ 에 있다
+#   /srv/careercompass/CareerCompass-AI   ← AI 저장소. AI_DIR 로 바꿀 수 있다
+#
+# 밖으로 열리는 것은 Caddy 의 80·443 뿐이다. DB·AI·BE 는 compose 네트워크 안에서만 서로 부른다.
+# AI 는 인증 헤더가 없으므로(계약 v0.2) 네트워크 경계가 유일한 문이다 — ports 를 열지 않는다.
+
+name: careercompass
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: careercompass
+      POSTGRES_USER: careercompass
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?deploy/.env 에 DB_PASSWORD 가 없다}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U careercompass -d careercompass"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  ai:
+    build: ${AI_DIR:-../../CareerCompass-AI}
+    image: careercompass-ai:prod
+    # HCX 키·모델·예산. 키가 없으면 AI 는 스텁(더미 응답)으로 뜨고 ERROR 로그를 남긴다
+    env_file:
+      - path: ai.env
+        required: false
+    volumes:
+      - ai-cache:/srv/.cache
+    restart: unless-stopped
+
+  app:
+    build: ..
+    image: careercompass-be:prod
+    depends_on:
+      db:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://db:5432/careercompass
+      DB_USER: careercompass
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?deploy/.env 에 JWT_SECRET 이 없다}
+      AI_BASE_URL: http://ai:8000
+      GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}
+      # 램 2GB 서버에 DB·AI 와 같이 산다
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx512m -XX:+UseSerialGC
+    volumes:
+      # 과거 지원서 원본 파일. Dockerfile 이 /app/storage 를 app 사용자 소유로 만들어 둔다
+      - storage:/app/storage
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/v1/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?deploy/.env 에 DOMAIN 이 없다}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  ai-cache:
+  storage:
+  caddy-data:
+  caddy-config:

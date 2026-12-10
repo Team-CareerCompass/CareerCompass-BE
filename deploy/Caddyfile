@@ -1,0 +1,8 @@
+# 주소는 deploy/.env 의 DOMAIN. Caddy 가 Let's Encrypt 인증서를 자동으로 받고 갱신한다.
+# DOMAIN=localhost 면 Caddy 자체 인증서로 뜬다(CI 확인용).
+{$DOMAIN} {
+	# 지원서 생성 진행(SSE)이 버퍼에 갇히지 않게 받는 즉시 흘려보낸다
+	reverse_proxy app:8080 {
+		flush_interval -1
+	}
+}
