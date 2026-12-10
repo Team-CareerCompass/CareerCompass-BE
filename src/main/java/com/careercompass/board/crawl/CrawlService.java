@@ -16,11 +16,14 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 게시판 1곳 수집 (#24, #25) — 목록 파싱 → URL 해시 중복 제거 → 상세 본문 수집 → 저장(+파싱 대기 행). 실패는 런 안에서 3회 재시도(백오프), 런
@@ -42,6 +45,9 @@ public class CrawlService {
   private final ApplicationEventPublisher eventPublisher;
   private final io.micrometer.core.instrument.MeterRegistry meterRegistry;
   private final Clock clock;
+  private final TransactionTemplate tx;
+  // 지금 수집 중인 게시판 — 등록 직후 수집(InitialCrawl)과 주기 수집(CrawlScheduler)이 겹치지 않게 한다
+  private final Set<Long> running = ConcurrentHashMap.newKeySet();
 
   public CrawlService(
       BoardRepository boardRepository,
@@ -52,7 +58,8 @@ public class CrawlService {
       BoardStructureDetector detector,
       ApplicationEventPublisher eventPublisher,
       io.micrometer.core.instrument.MeterRegistry meterRegistry,
-      Clock clock) {
+      Clock clock,
+      PlatformTransactionManager transactionManager) {
     this.boardRepository = boardRepository;
     this.postingRepository = postingRepository;
     this.postingParsedRepository = postingParsedRepository;
@@ -62,13 +69,28 @@ public class CrawlService {
     this.eventPublisher = eventPublisher;
     this.meterRegistry = meterRegistry;
     this.clock = clock;
+    this.tx = new TransactionTemplate(transactionManager);
   }
 
   /**
-   * @return 새로 저장한 공고 수. 실패 시 -1 (failCount 반영됨).
+   * @return 새로 저장한 공고 수. 실패 시 -1 (failCount 반영됨). 같은 게시판을 이미 수집 중이면 건너뛰고 0.
    */
-  @Transactional
   public int crawlBoard(Long boardId) {
+    // 같은 게시판을 겹쳐 수집하면 같은 공고를 두 번 넣으려다 실패한다. 표시는 커밋이 끝난 뒤에 풀어야
+    // 다음 수집이 앞선 결과를 본다 — 그래서 트랜잭션을 이 안에서 연다
+    if (!running.add(boardId)) {
+      log.info("crawl skipped, already running: board={}", boardId);
+      return 0;
+    }
+    try {
+      Integer saved = tx.execute(status -> crawlInTransaction(boardId));
+      return saved == null ? -1 : saved;
+    } finally {
+      running.remove(boardId);
+    }
+  }
+
+  private int crawlInTransaction(Long boardId) {
     Board board = boardRepository.findById(boardId).orElse(null);
     if (board == null) {
       return -1;

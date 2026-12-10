@@ -1,7 +1,6 @@
 package com.careercompass.board.application;
 
 import com.careercompass.board.crawl.BoardStructureDetector;
-import com.careercompass.board.crawl.CrawlService;
 import com.careercompass.board.crawl.PageFetcher;
 import com.careercompass.board.crawl.RobotsChecker;
 import com.careercompass.board.crawl.UrlGuard;
@@ -30,21 +29,18 @@ public class BoardService {
   private final RobotsChecker robotsChecker;
   private final PageFetcher pageFetcher;
   private final BoardStructureDetector detector;
-  private final CrawlService crawlService;
 
   public BoardService(
       BoardRepository boardRepository,
       UrlGuard urlGuard,
       RobotsChecker robotsChecker,
       PageFetcher pageFetcher,
-      BoardStructureDetector detector,
-      CrawlService crawlService) {
+      BoardStructureDetector detector) {
     this.boardRepository = boardRepository;
     this.urlGuard = urlGuard;
     this.robotsChecker = robotsChecker;
     this.pageFetcher = pageFetcher;
     this.detector = detector;
-    this.crawlService = crawlService;
   }
 
   /** 감지는 실패도 200 + detectStatus 로 내려간다 (FE 가 상태별 화면을 가른다, #22). */
@@ -107,9 +103,7 @@ public class BoardService {
 
     Board board =
         boardRepository.save(new Board(userId, normalizedUrl, name, type, cycle, selectors));
-    boardRepository.flush();
-    // 등록 즉시 1회 수집 (동기 — 실패해도 등록은 유지되고 failCount 에 반영)
-    crawlService.crawlBoard(board.id());
+    // 등록 직후 1회 수집은 커밋 뒤 InitialCrawl 이 한다(요청은 정해진 시간까지만 기다린다)
     return board;
   }
 
@@ -134,14 +128,12 @@ public class BoardService {
     boardRepository.delete(owned(userId, boardId)); // 공고는 DB cascade 로 함께 삭제
   }
 
-  /** 수동 재시도 (#25) — 상태 복구 후 즉시 수집. 성공하면 failCount=0 유지. */
+  /** 수동 재시도 (#25) — 상태를 복구한다. 이어지는 1회 수집은 커밋 뒤 InitialCrawl 이 한다. */
   @Transactional
   public Board retry(Long userId, Long boardId) {
     Board board = owned(userId, boardId);
     board.retryRequested();
-    boardRepository.flush();
-    crawlService.crawlBoard(board.id());
-    return boardRepository.findById(boardId).orElseThrow();
+    return board;
   }
 
   private Board owned(Long userId, Long boardId) {

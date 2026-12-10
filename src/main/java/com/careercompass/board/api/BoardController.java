@@ -1,6 +1,7 @@
 package com.careercompass.board.api;
 
 import com.careercompass.board.application.BoardService;
+import com.careercompass.board.application.InitialCrawl;
 import com.careercompass.board.crawl.BoardStructureDetector;
 import com.careercompass.board.domain.Board;
 import com.careercompass.common.api.ApiResponse;
@@ -30,9 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class BoardController {
 
   private final BoardService boardService;
+  private final InitialCrawl initialCrawl;
 
-  public BoardController(BoardService boardService) {
+  public BoardController(BoardService boardService, InitialCrawl initialCrawl) {
     this.boardService = boardService;
+    this.initialCrawl = initialCrawl;
   }
 
   public record DetectRequest(@NotBlank String url) {}
@@ -98,15 +101,17 @@ public class BoardController {
   public record CreateRequest(
       @NotBlank String url, @NotBlank String name, @NotBlank String type, Integer cycleHours) {}
 
-  @Operation(summary = "게시판 등록", description = "URL 정규화 후 중복 409, 21번째 422. 등록 즉시 1회 수집 실행.")
+  @Operation(
+      summary = "게시판 등록",
+      description = "URL 정규화 후 중복 409, 21번째 422. 등록 직후 1회 수집 — 최대 4초 기다리고 넘으면 뒤에서 이어 간다.")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<BoardResponse> create(
       @CurrentUserId Long userId, @Valid @RequestBody CreateRequest request) {
-    return ApiResponse.success(
-        BoardResponse.from(
-            boardService.create(
-                userId, request.url(), request.name(), request.type(), request.cycleHours())));
+    Board board =
+        boardService.create(
+            userId, request.url(), request.name(), request.type(), request.cycleHours());
+    return ApiResponse.success(BoardResponse.from(initialCrawl.collect(board.id())));
   }
 
   @Operation(
@@ -156,9 +161,12 @@ public class BoardController {
     return ApiResponse.success(null);
   }
 
-  @Operation(summary = "수집 수동 재시도", description = "failCount 초기화·재활성화 후 즉시 1회 수집.")
+  @Operation(
+      summary = "수집 수동 재시도",
+      description = "failCount 초기화·재활성화 후 1회 수집 — 최대 4초 기다리고 넘으면 뒤에서 이어 간다.")
   @PostMapping("/{id}/retry")
   public ApiResponse<BoardResponse> retry(@CurrentUserId Long userId, @PathVariable Long id) {
-    return ApiResponse.success(BoardResponse.from(boardService.retry(userId, id)));
+    Board board = boardService.retry(userId, id);
+    return ApiResponse.success(BoardResponse.from(initialCrawl.collect(board.id())));
   }
 }

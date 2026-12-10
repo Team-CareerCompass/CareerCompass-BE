@@ -9,6 +9,8 @@ import com.careercompass.support.FixtureWebServer;
 import com.careercompass.support.TestFixtures;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -148,6 +150,72 @@ class BoardCrawlIT extends ApiITBase {
     ResponseEntity<String> dup = register(session, web.baseUrl() + "/board/", "중복");
     assertThat(dup.getStatusCode().value()).isEqualTo(409);
     assertThat(json(dup).path("error").path("code").asText()).isEqualTo("DUPLICATE_BOARD");
+  }
+
+  private int postingCount(long boardId) {
+    return jdbc.queryForObject(
+        "select count(*) from posting where board_id = ?", Integer.class, boardId);
+  }
+
+  @Test
+  @DisplayName("첫 수집이 기다리는 시간을 넘으면 201 을 먼저 돌려주고 수집은 뒤에서 끝낸다 — 앱 읽기 제한(10초) 대응")
+  void slowBoardRespondsBeforeCrawlEnds() throws Exception {
+    Session session = login();
+    int expected = web.postCount();
+    web.setPostDelayMs(700); // 게시글마다 0.7초 — 시험의 기다리는 시간(2초)을 넘긴다
+    try {
+      long started = System.nanoTime();
+      ResponseEntity<String> created =
+          register(session, web.baseUrl() + "/board?slow=" + session.userId(), "느린 게시판");
+      long tookMs = (System.nanoTime() - started) / 1_000_000;
+
+      assertThat(created.getStatusCode().value()).isEqualTo(201);
+      JsonNode board = json(created).path("data");
+      assertThat(board.path("status").asText()).isEqualTo("active");
+      JsonNode last = board.path("lastCollectedAt");
+      assertThat(last.isNull() || last.isMissingNode()).isTrue();
+      assertThat(tookMs).isLessThan(4_500);
+
+      long boardId = board.path("id").asLong();
+      int postings = 0;
+      for (int i = 0; i < 80 && postings < expected; i++) {
+        Thread.sleep(250);
+        postings = postingCount(boardId);
+      }
+      assertThat(postings).isEqualTo(expected);
+    } finally {
+      web.setPostDelayMs(0);
+    }
+  }
+
+  @Test
+  @DisplayName("같은 게시판을 겹쳐 수집하지 않는다 — 나중 수집은 건너뛰고, 공고가 두 번 들어가거나 실패로 세지지 않는다")
+  void overlappingCrawlIsSkipped() throws Exception {
+    Session session = login();
+    long boardId =
+        json(register(session, web.baseUrl() + "/board?ov=" + session.userId(), "겹침 방지"))
+            .path("data")
+            .path("id")
+            .asLong();
+    int expected = postingCount(boardId);
+    assertThat(expected).isPositive();
+    // 공고를 지워 다음 수집이 전부 새로 모으게 하고, 게시글 응답을 늦춰 두 수집이 겹치게 한다
+    jdbc.update("delete from posting where board_id = ?", boardId);
+    web.setPostDelayMs(400);
+    try {
+      CompletableFuture<Integer> first =
+          CompletableFuture.supplyAsync(() -> crawlService.crawlBoard(boardId));
+      Thread.sleep(300);
+      assertThat(crawlService.crawlBoard(boardId)).isZero();
+      assertThat(first.get(20, TimeUnit.SECONDS)).isEqualTo(expected);
+    } finally {
+      web.setPostDelayMs(0);
+    }
+    assertThat(postingCount(boardId)).isEqualTo(expected);
+    assertThat(
+            jdbc.queryForObject(
+                "select fail_count from board where id = ?", Integer.class, boardId))
+        .isZero();
   }
 
   @Test

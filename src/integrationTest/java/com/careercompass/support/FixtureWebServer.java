@@ -8,6 +8,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** 외부 인터넷 없이 크롤러를 검증하기 위한 픽스처 게시판 서버 (JDK 내장 HttpServer). */
 public class FixtureWebServer {
@@ -15,6 +16,7 @@ public class FixtureWebServer {
   private HttpServer server;
   private final AtomicBoolean failMode = new AtomicBoolean(false);
   private final AtomicInteger postCount = new AtomicInteger(8);
+  private final AtomicLong postDelayMs = new AtomicLong(0);
 
   public void start() throws IOException {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -40,6 +42,16 @@ public class FixtureWebServer {
 
   public void setFailMode(boolean fail) {
     failMode.set(fail);
+  }
+
+  /** 게시글 상세 응답을 늦춘다 — 수집이 오래 걸리는 게시판을 흉내 낸다. 0 이면 바로 응답. */
+  public void setPostDelayMs(long delayMs) {
+    postDelayMs.set(delayMs);
+  }
+
+  /** 목록에 보이는 게시글 수. */
+  public int postCount() {
+    return postCount.get();
   }
 
   /** 게시글 1건 추가 — 다음 수집에서 신규로 잡힌다. */
@@ -75,6 +87,14 @@ public class FixtureWebServer {
   }
 
   private void post(HttpExchange exchange) throws IOException {
+    long delay = postDelayMs.get();
+    if (delay > 0) {
+      try {
+        Thread.sleep(delay);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
     html(
         exchange,
         200,

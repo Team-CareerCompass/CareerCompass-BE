@@ -35,5 +35,7 @@ public abstract class IntegrationTestBase {
     registry.add("app.crawl.min-domain-interval-ms", () -> "10");
     registry.add("app.crawl.connect-timeout", () -> "2s");
     registry.add("app.crawl.read-timeout", () -> "3s");
+    // 등록·재시도 요청이 첫 수집을 기다리는 시간 — 운영 기본 4초, 시험은 짧게
+    registry.add("app.crawl.request-wait", () -> "2s");
   }
 }
