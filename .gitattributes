@@ -1,0 +1,6 @@
+# 저장소 안 줄바꿈은 LF 로 고정한다(.editorconfig 의 end_of_line = lf 와 같다).
+# Windows 에서 CRLF 로 커밋되면 리눅스 CI 의 spotlessCheck 가 파일 전체를 형식 위반으로 본다.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.jar binary
