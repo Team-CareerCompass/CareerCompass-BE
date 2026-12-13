@@ -487,6 +487,8 @@ URL 입력 시 사이트 구조 자동 감지. 등록 전 미리보기.
 
 **적합도 계약 (v0.2 확정, BE #32 #33 #34):**
 
+- **등급 값 (v0.3, BE #71):** `scoreLabel`·`suitability.label` 은 점수에서 정해지는 네 값 중 하나다 — `very_suitable`(80~100) / `suitable`(60~79) / `neutral`(40~59) / `low`(0~39). 점수가 없으면 null. (2026-12-13 전 배포본은 40~59점을 `normal` 로 냈다.)
+
 - 점수가 없는 카드·상세에는 `scoreUnavailableReason` 이 실린다: `profile_incomplete`(경험 카드 0 + 관심 분야 미입력 — 사용자가 조치 가능) / `parsing_failed`(공고 파싱 실패) / `analyzing`(파싱·산출 대기). **목록과 상세가 같은 이름을 쓴다** — 에러(422)가 아니라 데이터 필드다(목록은 부분 실패이므로).
 - `breakdown` 축 이름은 `field_similarity`·`qualification`·`preference`·`competition` 고정. **표시 문구 매핑은 클라이언트가 유지한다** (#33 결정 — FE 기존 방식).
 - `strengthComment`/`weaknessComment` 는 서버 생성값. 생성 실패 시 null 로 내려가되 점수는 정상 — FE 는 null 이면 코멘트 영역만 숨긴다.

@@ -120,7 +120,7 @@ public class SuitabilityCalculator {
       return "suitable";
     }
     if (score >= 40) {
-      return "normal";
+      return "neutral";
     }
     return "low";
   }

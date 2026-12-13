@@ -133,8 +133,8 @@ class SuitabilityCalculatorTest {
     assertThat(SuitabilityCalculator.label(80)).isEqualTo("very_suitable");
     assertThat(SuitabilityCalculator.label(79)).isEqualTo("suitable");
     assertThat(SuitabilityCalculator.label(60)).isEqualTo("suitable");
-    assertThat(SuitabilityCalculator.label(59)).isEqualTo("normal");
-    assertThat(SuitabilityCalculator.label(40)).isEqualTo("normal");
+    assertThat(SuitabilityCalculator.label(59)).isEqualTo("neutral");
+    assertThat(SuitabilityCalculator.label(40)).isEqualTo("neutral");
     assertThat(SuitabilityCalculator.label(39)).isEqualTo("low");
   }
 }
